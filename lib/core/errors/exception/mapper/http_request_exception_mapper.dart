@@ -1,0 +1,82 @@
+import 'dart:io';
+import 'package:dio/dio.dart';
+import 'package:injectable/injectable.dart';
+import 'package:logger/logger.dart';
+
+import 'package:flutter_boilerplate/core/data/models/remote/error_response.dart';
+import 'package:flutter_boilerplate/core/data/models/remote/mapper/error_response_mapper.dart';
+import 'package:flutter_boilerplate/core/data/models/server_error.dart';
+import 'package:flutter_boilerplate/core/errors/exception/remote_exception.dart';
+import 'package:flutter_boilerplate/core/errors/exception/mapper/exception_mapper.dart';
+
+@Injectable()
+class HttpRequestExceptionMapper extends ExceptionMapper<RemoteException> {
+  HttpRequestExceptionMapper(this._errorResponseMapper);
+  final ErrorResponseMapper _errorResponseMapper;
+
+  @override
+  RemoteException map(Object? exception) {
+    if (exception is DioException) {
+      Logger().i(exception.response?.data);
+      if (exception.error is RemoteException && exception.error != null) {
+        return exception.error! as RemoteException;
+      }
+      switch (exception.type) {
+        case DioExceptionType.cancel:
+          return const RemoteException.cancellationError();
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.receiveTimeout:
+        case DioExceptionType.sendTimeout:
+          return const RemoteException.timeoutError();
+        case DioExceptionType.unknown:
+          return RemoteException.unexpectedError(exception);
+        case DioExceptionType.badResponse:
+          if (exception.response?.data != null) {
+            if (exception.response!.data is String) {
+              return RemoteException.serverError(
+                exception.response!.statusCode,
+                const ServerError(message: 'Unexpected Server error'),
+              );
+            }
+            final responseData = exception.response!.data! as Map<String, dynamic>;
+            final detail = responseData['detail'];
+            if (detail != null) {
+              final message = detail is String
+                  ? detail
+                  : detail is Map<String, dynamic>
+                      ? (detail['message']?.toString() ?? 'Request failed')
+                      : 'Request failed';
+              return RemoteException.serverError(
+                exception.response!.statusCode,
+                ServerError(message: message),
+              );
+            }
+            try {
+              return RemoteException.serverError(
+                exception.response!.statusCode,
+                _errorResponseMapper.mapToEntity(
+                  ErrorResponse.fromJson(
+                    responseData,
+                  ),
+                ),
+              );
+            } catch (e) {
+              return RemoteException.serverError(
+                exception.response!.statusCode,
+                const ServerError(message: 'An error occured'),
+              );
+            }
+          } else {
+            return RemoteException.httpError(exception.response!.statusCode);
+          }
+        case DioExceptionType.badCertificate:
+        case DioExceptionType.connectionError:
+          return RemoteException.unexpectedError(exception);
+      }
+    } else if (exception is SocketException) {
+      return const RemoteException.timeoutError();
+    } else {
+      return RemoteException.unexpectedError(exception);
+    }
+  }
+}
