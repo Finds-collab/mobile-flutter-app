@@ -5,10 +5,10 @@ import 'package:formz/formz.dart';
 enum PasswordInputValidationError {
   empty('This field cannot be empty'),
   short(
-    'Password must be a least 8 characters with no spaces, include at least one letter, one number and one special character.',
+    'Password must be at least 8 characters with no spaces, include at least one letter, one number and one special character.',
   ),
   invalid(
-    'Password must be a least 8 characters with no spaces, include at least one letter, one number and one special character.',
+    'Password must be at least 8 characters with no spaces, include at least one letter, one number and one special character.',
   );
 
   final String message;
@@ -24,8 +24,10 @@ class PasswordInput extends FormzInput<String, PasswordInputValidationError> {
   const PasswordInput.dirty({this.pinLenght = 6, String value = ''})
       : super.dirty(value);
 
+  // Matches the message shown to shoppers: at least 8 characters, no spaces,
+  // at least one letter, one number and one special character (any symbol).
   static final _passwordRegExp = RegExp(
-    r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$',
+    r'^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z\d\s])\S{8,}$',
   );
 
   final int pinLenght;
